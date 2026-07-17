@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WBS Tool</title>
+<style>
+  :root {
+    --bg: #f7f7f8;
+    --panel: #ffffff;
+    --border: #d6d6dc;
+    --line: #b7b7c1;
+    --text: #1d1d1f;
+    --muted: #6b6b70;
+    --accent: #3b6ff2;
+    --accent-light: #eaf0ff;
+    --danger: #d64545;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 24px;
+  }
+  h1 {
+    font-size: 20px;
+    margin: 0 0 4px 0;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 20px;
+  }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  button {
+    font: inherit;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  button:hover { background: #f0f0f2; }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  button.primary:hover { opacity: 0.9; }
+  button.danger { color: var(--danger); }
+  button.icon {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  #tree {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    min-height: 100px;
+  }
+  .node {
+    border-left: 2px solid var(--line);
+    margin-left: 14px;
+  }
+  #tree > .node-root {
+    margin-left: 0;
+    border-left: none;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  #tree > .node-root:last-child { margin-bottom: 0; }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+  }
+  .children .row { border-top: 1px solid var(--border); border-radius: 0; }
+  .row:hover { background: #fafafa; }
+  .wbs-id {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    min-width: 50px;
+    font-variant-numeric: tabular-nums;
+  }
+  .name-input {
+    flex: 1 1 220px;
+    min-width: 120px;
+    border: 1px solid transparent;
+    background: transparent;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    padding: 4px 6px;
+    border-radius: 4px;
+    resize: none;
+    overflow: hidden;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .name-input:hover, .name-input:focus { border-color: var(--border); background: white; outline: none; }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button:disabled:hover { background: var(--panel); }
+  .assignee-wrap { display: flex; align-items: center; gap: 6px; }
+  .avatar {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: #fff;
+    background: var(--muted);
+  }
+  .avatar.empty {
+    background: transparent;
+    border: 1px dashed var(--line);
+    color: var(--muted);
+  }
+  .assignee-input {
+    width: 108px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #fbfbfc;
+  }
+  .assignee-input::placeholder { color: #b5b5ba; font-weight: 400; }
+  .deadline-input {
+    width: 150px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 6px;
+    font-size: 12px;
+    background: #fbfbfc;
+    color: var(--text);
+  }
+  .deadline-input.overdue {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  .row-actions { display: flex; gap: 4px; }
+  .children { margin-left: 6px; }
+  .empty-hint {
+    color: var(--muted);
+    font-size: 13px;
+    padding: 24px;
+    text-align: center;
+  }
+  .field-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    display: block;
+    margin-bottom: 2px;
+  }
+  .field-group { display: flex; flex-direction: column; }
+  .footer-note {
+    margin-top: 14px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  #fileInput { display: none; }
+</style>
+</head>
+<body>
+
+<h1>WBS Tool</h1>
+<div class="subtitle">Aufgaben anlegen, gliedern, Verantwortliche und Termine zuweisen. Wird automatisch lokal im Browser gespeichert.</div>
+
+<div class="toolbar">
+  <button class="primary" onclick="addRootTask()">+ Neue Aufgabe</button>
+  <button onclick="exportJSON()">Exportieren (JSON)</button>
+  <button onclick="document.getElementById('fileInput').click()">Importieren</button>
+  <input type="file" id="fileInput" accept="application/json" onchange="importJSON(event)">
+  <button class="danger" onclick="clearAll()">Alles löschen</button>
+</div>
+
+<div id="tree"></div>
+
+<div class="footer-note">Tipp: Klicke das "+" an einer Zeile, um eine Unteraufgabe hinzuzufügen (max. 4 Ebenen). Überfällige Termine werden rot markiert.</div>
+
+<script>
+const STORAGE_KEY = 'wbs-tool-data-v1';
+const MAX_DEPTH = 4;
+
+function uid() {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+const AVATAR_COLORS = ['#3b6ff2', '#e2725b', '#2e9e6d', '#b5860b', '#8b5cf6', '#c2478a', '#0891b2', '#c2622d'];
+
+function initials(name) {
+  return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
+}
+
+function colorForName(name) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+}
+
+function autoSizeTextarea(el) {
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+
+function loadData() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw) {
+    try { return JSON.parse(raw); } catch (e) { /* fall through */ }
+  }
+  return { tasks: [] };
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+let state = loadData();
+
+function newTask(name) {
+  return { id: uid(), name: name || 'Neue Aufgabe', assignee: '', deadline: '', children: [] };
+}
+
+function addRootTask() {
+  state.tasks.push(newTask());
+  saveData();
+  render();
+}
+
+function findParentArray(list, id) {
+  for (const t of list) {
+    if (t.id === id) return list;
+    const found = findParentArray(t.children, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function findTask(list, id) {
+  for (const t of list) {
+    if (t.id === id) return t;
+    const found = findTask(t.children, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+function findDepth(list, id, depth) {
+  for (const t of list) {
+    if (t.id === id) return depth;
+    const found = findDepth(t.children, id, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function addChild(parentId) {
+  const parent = findTask(state.tasks, parentId);
+  const depth = findDepth(state.tasks, parentId, 1);
+  if (parent && depth < MAX_DEPTH) {
+    parent.children.push(newTask());
+    saveData();
+    render();
+  }
+}
+
+function deleteTask(id) {
+  const arr = findParentArray(state.tasks, id);
+  if (arr) {
+    const idx = arr.findIndex(t => t.id === id);
+    if (idx !== -1) {
+      if (arr[idx].children.length > 0 || arr[idx].name.trim() !== '') {
+        if (!confirm('Diese Aufgabe (inkl. Unteraufgaben) wirklich löschen?')) return;
+      }
+      arr.splice(idx, 1);
+      saveData();
+      render();
+    }
+  }
+}
+
+function updateField(id, field, value) {
+  const t = findTask(state.tasks, id);
+  if (t) {
+    t[field] = value;
+    saveData();
+  }
+}
+
+function renderNode(task, prefix, depth) {
+  const div = document.createElement('div');
+  div.className = 'node';
+
+  const row = document.createElement('div');
+  row.className = 'row';
+
+  const addBtn = document.createElement('button');
+  addBtn.className = 'icon';
+  if (depth < MAX_DEPTH) {
+    addBtn.title = 'Unteraufgabe hinzufügen';
+    addBtn.textContent = '+';
+    addBtn.onclick = () => addChild(task.id);
+  } else {
+    addBtn.title = `Maximale Tiefe (${MAX_DEPTH} Ebenen) erreicht`;
+    addBtn.textContent = '+';
+    addBtn.disabled = true;
+  }
+  row.appendChild(addBtn);
+
+  const wbsId = document.createElement('span');
+  wbsId.className = 'wbs-id';
+  wbsId.textContent = prefix;
+  row.appendChild(wbsId);
+
+  const nameInput = document.createElement('textarea');
+  nameInput.className = 'name-input';
+  nameInput.value = task.name;
+  nameInput.placeholder = 'Aufgabenname';
+  nameInput.rows = 1;
+  nameInput.oninput = () => {
+    updateField(task.id, 'name', nameInput.value);
+    autoSizeTextarea(nameInput);
+  };
+  nameInput.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      nameInput.blur();
+    }
+  };
+  row.appendChild(nameInput);
+
+  const assigneeGroup = document.createElement('div');
+  assigneeGroup.className = 'field-group';
+  const assigneeLabel = document.createElement('span');
+  assigneeLabel.className = 'field-label';
+  assigneeLabel.textContent = 'Verantwortlich';
+  const assigneeWrap = document.createElement('div');
+  assigneeWrap.className = 'assignee-wrap';
+  const avatar = document.createElement('span');
+  avatar.className = 'avatar';
+  const assigneeInput = document.createElement('input');
+  assigneeInput.className = 'assignee-input';
+  assigneeInput.value = task.assignee;
+  assigneeInput.placeholder = 'Name';
+  const updateAvatar = () => {
+    const name = assigneeInput.value.trim();
+    avatar.textContent = name ? initials(name) : '?';
+    avatar.classList.toggle('empty', !name);
+    avatar.style.background = name ? colorForName(name) : '';
+  };
+  assigneeInput.oninput = () => {
+    updateField(task.id, 'assignee', assigneeInput.value);
+    updateAvatar();
+  };
+  updateAvatar();
+  assigneeWrap.appendChild(avatar);
+  assigneeWrap.appendChild(assigneeInput);
+  assigneeGroup.appendChild(assigneeLabel);
+  assigneeGroup.appendChild(assigneeWrap);
+  row.appendChild(assigneeGroup);
+
+  const deadlineGroup = document.createElement('div');
+  deadlineGroup.className = 'field-group';
+  const deadlineLabel = document.createElement('span');
+  deadlineLabel.className = 'field-label';
+  deadlineLabel.textContent = 'Termin';
+  const deadlineInput = document.createElement('input');
+  deadlineInput.type = 'date';
+  deadlineInput.className = 'deadline-input';
+  deadlineInput.value = task.deadline || '';
+  const markOverdue = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    deadlineInput.classList.toggle('overdue', !!deadlineInput.value && deadlineInput.value < today);
+  };
+  deadlineInput.oninput = () => {
+    updateField(task.id, 'deadline', deadlineInput.value);
+    markOverdue();
+  };
+  markOverdue();
+  deadlineGroup.appendChild(deadlineLabel);
+  deadlineGroup.appendChild(deadlineInput);
+  row.appendChild(deadlineGroup);
+
+  const actions = document.createElement('div');
+  actions.className = 'row-actions';
+  const delBtn = document.createElement('button');
+  delBtn.className = 'icon danger';
+  delBtn.title = 'Löschen';
+  delBtn.textContent = '✕';
+  delBtn.onclick = () => deleteTask(task.id);
+  actions.appendChild(delBtn);
+  row.appendChild(actions);
+
+  div.appendChild(row);
+
+  if (task.children.length > 0) {
+    const childrenDiv = document.createElement('div');
+    childrenDiv.className = 'children';
+    task.children.forEach((child, i) => {
+      childrenDiv.appendChild(renderNode(child, prefix + '.' + (i + 1), depth + 1));
+    });
+    div.appendChild(childrenDiv);
+  }
+
+  return div;
+}
+
+function render() {
+  const tree = document.getElementById('tree');
+  tree.innerHTML = '';
+  if (state.tasks.length === 0) {
+    const hint = document.createElement('div');
+    hint.className = 'empty-hint';
+    hint.textContent = 'Noch keine Aufgaben. Klicke oben auf "+ Neue Aufgabe".';
+    tree.appendChild(hint);
+    return;
+  }
+  state.tasks.forEach((task, i) => {
+    const node = renderNode(task, String(i + 1), 1);
+    node.classList.add('node-root');
+    tree.appendChild(node);
+  });
+  tree.querySelectorAll('.name-input').forEach(autoSizeTextarea);
+}
+
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'wbs-export.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (parsed && Array.isArray(parsed.tasks)) {
+        state = parsed;
+        saveData();
+        render();
+      } else {
+        alert('Ungültiges Dateiformat.');
+      }
+    } catch (err) {
+      alert('Datei konnte nicht gelesen werden: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+function clearAll() {
+  if (confirm('Wirklich alle Aufgaben löschen?')) {
+    state = { tasks: [] };
+    saveData();
+    render();
+  }
+}
+
+render();
+</script>
+</body>
+</html>
